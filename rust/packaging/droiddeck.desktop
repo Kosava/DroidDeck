@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=DroidDeck
+Comment=Launch Android applications with Waydroid
+Comment[sr@latin]=Pokreni Android aplikacije preko Waydroida
+Exec=droiddeck
+Icon=droiddeck
+Terminal=false
+Categories=Utility;
+Keywords=Android;Waydroid;APK;

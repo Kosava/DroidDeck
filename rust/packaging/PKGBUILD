@@ -1,0 +1,26 @@
+# Local build from the adjacent DroidDeck Rust sources
+pkgname=droiddeck
+pkgver=2.0.0.alpha.7
+pkgrel=1
+pkgdesc='Android application launcher for Waydroid'
+arch=('x86_64')
+depends=('waydroid' 'polkit' 'systemd' 'coreutils' 'tar' 'util-linux' 'glibc' 'gcc-libs' 'fontconfig' 'libxkbcommon' 'wayland' 'libx11' 'libxcursor' 'libxrandr' 'libxi' 'xdg-utils' 'xdg-desktop-portal')
+optdepends=('weston: Android display on X11' 'waydroid-extras: ARM translation')
+makedepends=('cargo')
+options=('!lto')
+
+build() {
+    cd "$startdir/.."
+    cargo build --locked --release --target-dir target
+}
+
+check() {
+    cd "$startdir/.."
+    cargo test --locked --release --target-dir target
+}
+
+package() {
+    install -Dm755 "$startdir/../target/release/droiddeck" "$pkgdir/usr/bin/droiddeck"
+    install -Dm644 "$startdir/droiddeck.desktop" "$pkgdir/usr/share/applications/droiddeck.desktop"
+    install -Dm644 "$startdir/droiddeck.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/droiddeck.svg"
+}

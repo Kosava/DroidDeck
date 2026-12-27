@@ -1,5 +1,7 @@
 # DroidDeck
 
+**Rust + Slint** izdanje se nalazi u [rust/](rust/README.md). Uputstvo ispod se odnosi na Python verziju.
+
 Lagani PyQt6 pokretač Android aplikacija i igara na Linuxu, preko Waydroid-a.
 
 ## Priprema (jednom)

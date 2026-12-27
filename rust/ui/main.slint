@@ -1,0 +1,308 @@
+import { ScrollView, LineEdit } from "std-widgets.slint";
+export struct Entry { name: string, package: string, icon: image, initial: string, favorite: bool, rank: int }
+
+global Theme { in-out property <bool> light; }
+component Note inherits Text {
+    color: Theme.light ? #142334 : #dae6f0;
+    wrap: word-wrap;
+}
+component Control inherits Rectangle {
+    in property <string> label;
+    in property <bool> active;
+    in property <bool> enabled: true;
+    callback clicked;
+    height: 44px;
+    border-radius: 10px;
+    background: active ? #24463f : hit.has-hover ? (Theme.light ? #d2e3ea : #293543) : (Theme.light ? #ffffff : #1c252e);
+    animate background { duration: 120ms; }
+    Text {
+        width: parent.width - 14px; overflow: elide; text: label; font-weight: 600; horizontal-alignment: center;
+        color: !enabled ? (Theme.light ? #607384 : #84909f) : active ? #84f3c8 : (Theme.light ? #182d3e : #edf2fa);
+    }
+    hit := TouchArea {
+        enabled: parent.enabled; mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component Deck inherits Window {
+    title: "DroidDeck · " + root.profile-name;
+    icon: @image-url("../packaging/droiddeck.svg");
+    background: (Theme.light ? #f2f5fa : #101419);
+    preferred-width: 960px;
+    preferred-height: 660px;
+    min-width: 680px;
+    min-height: 460px;
+    default-font-size: 15px;
+    in property <[Entry]> apps;
+    in property <bool> running;
+    in property <bool> ready;
+    in property <bool> needs-setup;
+    in property <bool> busy;
+    in property <string> message;
+    in property <string> history;
+    in-out property <int> page;
+    in-out property <bool> light <=> Theme.light;
+    in property <bool> tray;
+    in property <string> pending;
+    in property <string> filenames;
+    private property <bool> library: page < 2 || page == 5;
+    in property <int> resolution;
+    in property <int> multi: -1;
+    in-out property <string> selected;
+    private property <bool> confirm;
+    private property <bool> starred;
+    callback preference(string);
+    callback hide-window();
+    callback dropped(bool);
+    in-out property <string> query;
+    in property <[string]> profiles;
+    in property <string> profile-name;
+    in property <int> profile;
+    in property <string> profile-result;
+    in property <bool> profile-busy;
+    private property <int> target: -1;
+    private property <string> draft;
+    changed page => { root.target = -1; root.job = ""; root.search(root.query); }
+    private property <bool> available: ready && !busy;
+    in property <bool> setup-busy;
+    in property <string> feedback;
+    in property <string> android-id;
+    in property <string> report;
+    in property <float> progress: -1;
+    private property <string> job;
+    in-out property <int> step;
+    callback action(string);
+    callback search(string);
+    HorizontalLayout {
+        Rectangle {
+            width: 204px; background: (Theme.light ? #e3ebf2 : #151c24);
+            VerticalLayout {
+                padding: 12px; spacing: 3px;
+                Text { text: "DroidDeck"; color: (Theme.light ? #12604a : #85f3c6); font-size: 26px; font-weight: 800; height: 42px; horizontal-alignment: center; }
+                for caption[i] in ["Aplikacije","Omiljene","Instalacije","Podešavanja","Poslednje"] : Control {
+                    label: caption; active: root.page == (i == 4 ? 5 : i) || (i == 3 && root.page == 4); enabled: !root.setup-busy && !root.profile-busy; clicked => { root.page = i == 4 ? 5 : i; }
+                }
+                Control { label: "Profil · " + root.profile-name; active: root.page == 6; enabled: !root.busy; clicked => { root.page = 6; } }
+                Rectangle { vertical-stretch: 1; }
+                Control { label: "Otvori Android"; enabled: root.available; clicked => { root.action("screen"); } }
+                Control {
+                    label: root.busy ? "Sačekaj…" : root.running ? "Ugasi Android" : "Pokreni Android";
+                    active: true; enabled: root.available;
+                    clicked => { root.action(root.running ? "stop" : "start"); }
+                }
+            }
+        }
+        VerticalLayout {
+            padding: 24px; spacing: 18px;
+            HorizontalLayout {
+                Text { text: ["Aplikacije","Omiljene","Instalacije","Podešavanja","Čarobnjak","Poslednje","Profili"][root.page]; font-size: 25px; font-weight: 700; color: (Theme.light ? #142334 : #eff6ff); horizontal-stretch: 1; }
+                Control { width: 158px; label: root.page == 4 ? "Nazad" : root.needs-setup ? "Podesi Android" : "+  Instaliraj APK";
+                    active: true; enabled: root.page == 4 || root.needs-setup ? !root.busy : root.available;
+                    clicked => { if root.page == 4 { root.page = 3; } else if root.needs-setup { root.step = 0; root.page = 4; root.action("setup:check"); } else { root.page = 2; root.action("install"); } }
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Rectangle { width: 9px; height: 9px; border-radius: 5px; background: root.running ? #5fe3b0 : #85919e; }
+                Text { text: root.page == 4 && root.setup-busy ? root.feedback : root.message; color: (Theme.light ? #385066 : #bdcad7); overflow: elide; horizontal-stretch: 1; }
+            }
+            if root.page == 4 && root.progress >= 0 : Rectangle {
+                height: 8px; background: #344756; border-radius: 4px;
+                Rectangle { x: 0; width: parent.width * root.progress; background: #4ccca3; border-radius: 4px; }
+            }
+            if root.page == 4 : ScrollView {
+                content-height: body.preferred-height;
+                body := VerticalLayout {
+                    spacing: 12px;
+                    HorizontalLayout {
+                        spacing: 5px;
+                        for caption[i] in ["Sistem","Android","Google","ARM"] : Control {
+                            label: caption; active: root.step == i; enabled: !root.busy;
+                            clicked => { root.step = i; root.job = ""; }
+                        }
+                    }
+                    Note { text: root.feedback; }
+                    if root.step == 0 : VerticalLayout {
+                        spacing: 10px;
+                        Note { text: root.report; }
+                        Control { label: "Proveri sistem"; enabled: !root.busy; clicked => { root.action("setup:check"); } }
+                        Note { text: "Posle instalacije slike uključi servis da bi se pokretao sa sistemom."; }
+                        Control { label: "Uključi Waydroid servis"; enabled: !root.busy; clicked => { root.job = "service"; } }
+                    }
+                    if root.step == 1 : VerticalLayout {
+                        spacing: 10px;
+                        Note { text: "Ugasi Android pre instalacije. Preuzimanje sistemske i vendor slike može trajati nekoliko minuta."; }
+                        Control { label: "Instaliraj Android sa Play prodavnicom"; enabled: !root.running && !root.busy; clicked => { root.job = "init"; } }
+                        Control { label: "Ponovna instalacija"; enabled: root.ready && !root.running && !root.busy; clicked => { root.job = "reset"; } }
+                    }
+                    if root.step == 2 : VerticalLayout {
+                        spacing: 10px;
+                        Note { text: "Pokreni Android i otvori Play Store. Pročitaj Google Services Framework ID i kopiraj ga u formular za registraciju."; }
+                        Control { label: "Pročitaj Android ID"; enabled: root.running && !root.busy; clicked => { root.action("setup:id"); } }
+                        if root.android-id != "" : LineEdit { text: root.android-id; read-only: true; }
+                        Control { label: "Otvori Google registraciju"; enabled: root.android-id != "" && !root.busy; clicked => { root.action("setup:google"); } }
+                    }
+                    if root.step == 3 : VerticalLayout {
+                        spacing: 10px;
+                        Note { text: "Opciona podrška za ARM aplikacije. Ugasi Android i izaberi jednu biblioteku. Potreban je sistemski waydroid-extras."; }
+                        for lib in ["libndk","libhoudini"] : Control {
+                            label: "Instaliraj " + lib; enabled: root.ready && !root.running && !root.busy;
+                            clicked => { root.job = lib; }
+                        }
+                    }
+                    if root.job != "" : VerticalLayout {
+                        spacing: 8px;
+                        Note { text: root.job == "reset" ? "Ponovna instalacija sa -f može obrisati sve Android aplikacije i podatke. Napravi rezervnu kopiju pre nastavka." : root.job == "service" ? "Uključiti servis odmah i pri svakom pokretanju sistema?" : root.job == "init" ? "Preuzeti i instalirati Waydroid GAPPS sliku?" : "Pokrenuti /usr/bin/waydroid-extras install " + root.job + " kao administrator?"; }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Control { label: "Otkaži"; clicked => { root.job = ""; } }
+                            Control { label: root.job == "reset" ? "Prihvati brisanje" : "Potvrdi"; enabled: !root.busy; active: true;
+                                clicked => { root.action("setup:" + root.job); root.job = ""; } }
+                        }
+                    }
+
+                }
+            }
+            if root.page == 6 : ScrollView {
+                content-height: panel.preferred-height;
+                panel := VerticalLayout {
+                    spacing: 10px;
+                    Note { text: root.profile-result != "" ? root.profile-result : "Svaki profil ima svoje Android podatke i aplikacije. Sistemska slika je zajednička."; }
+                    if root.target >= 0 : VerticalLayout {
+                        spacing: 8px;
+                        Note { text: "Preći na profil „" + root.profiles[root.target] + "“? Ako Android radi, sve otvorene aplikacije će se zatvoriti i Android će se ponovo pokrenuti."; }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Control { label: "Otkaži"; clicked => { root.target = -1; } }
+                            Control { label: "Promeni profil"; active: true; enabled: !root.busy;
+                                clicked => { root.action("profile:switch:" + root.target); root.target = -1; } }
+                        }
+                    }
+                    if root.target < 0 : VerticalLayout {
+                        spacing: 10px;
+                        LineEdit { placeholder-text: "Naziv profila"; text <=> root.draft; enabled: !root.busy; }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Control { label: "Napravi profil"; active: true; enabled: !root.busy && root.draft != "";
+                                clicked => { root.action("profile:new:" + root.draft); root.draft = ""; } }
+                            Control { label: "Preimenuj izabrani"; enabled: !root.busy && root.draft != "";
+                                clicked => { root.action("profile:rename:" + root.draft); root.draft = ""; } }
+                        }
+                        for name[i] in root.profiles : Control {
+                            label: i == root.profile ? "✓  " + name : name;
+                            active: i == root.profile;
+                            enabled: !root.busy;
+                            clicked => { if i != root.profile { root.target = i; } }
+                        }
+                        Note { text: "Kopija sadrži privatne Android podatke izabranog profila. Ugasi Android i izaberi odredište za nešifrovanu .tar arhivu."; }
+                        Control { label: "Sačuvaj rezervnu kopiju"; enabled: !root.busy && !root.running;
+                            clicked => { root.action("profile:backup"); } }
+                        Note { text: "Ako nemaš dozvolu za čitanje svih fajlova, pkexec može pokrenuti tar sa administratorskim pravima."; }
+                        Control { label: "Kopiraj kao administrator…"; enabled: !root.busy && !root.running;
+                            clicked => { root.action("profile:backup:admin"); } }
+                    }
+                }
+            }
+            if root.page == 3 : ScrollView {
+                content-height: options.preferred-height;
+                options := VerticalLayout {
+                Control { label: "Čarobnjak za Waydroid"; active: true; enabled: !root.busy; clicked => { root.page = 4; root.action("setup:check"); } }
+                spacing: 12px;
+                Control { label: root.light ? "Uključi tamnu temu" : "Uključi svetlu temu"; clicked => { root.preference("theme"); } }
+                Control { enabled: root.tray; label: root.tray ? "Sakrij u sistemsku traku" : "Sistemska traka nije dostupna"; clicked => { root.hide-window(); } }
+                Note { text: "Rezolucija Westona na X11 važi od sledećeg pokretanja."; }
+                HorizontalLayout {
+                    spacing: 6px;
+                    for size[i] in ["1280 × 720","1600 × 900","1920 × 1080"] : Control {
+                        label: size; active: root.resolution == i; clicked => { root.preference("size:" + i); }
+                    }
+                }
+                Note { text: root.running ? "Posle promene ugasi i pokreni Android." : "Pokreni Android za izbor režima prozora."; }
+                HorizontalLayout {
+                    spacing: 6px;
+                    Control { label: "Jedan prozor"; enabled: root.available && root.running; active: root.multi == 0; clicked => { root.action("multi:off"); } }
+                    Control { label: "Zasebni prozori"; enabled: root.available && root.running; active: root.multi == 1; clicked => { root.action("multi:on"); } }
+                }
+                }
+            }
+            if root.page == 2 && root.pending != "" : HorizontalLayout {
+                spacing: 8px;
+                Control { label: root.pending; active: true; enabled: root.available; clicked => { root.dropped(true); } }
+                Control { label: "Otkaži"; clicked => { root.dropped(false); } }
+            }
+            if root.library && root.needs-setup : Note {
+                text: root.apps.length > 0 ? "Sačuvane prečice su vidljive. Pre pokretanja aplikacija proveri Waydroid u čarobnjaku." : "Izaberi „Podesi Android“ za proveru sistema i instalaciju.";
+            }
+            if root.library : LineEdit { text <=> root.query; placeholder-text: "Pretraži naziv ili paket"; edited(t) => { root.search(t); } }
+            if root.library && root.apps.length == 0 : Text { text: "Nema aplikacija za prikaz"; color: (Theme.light ? #455e72 : #a4b1bd); horizontal-alignment: center; }
+            if root.library : ScrollView {
+                opacity: root.needs-setup ? 0.6 : 1;
+                content-height: ceil(root.apps.length / grid.cols) * 146px;
+                grid := Rectangle {
+                    property <int> cols: max(1, floor(self.width / 138px));
+                    for app[i] in root.apps : Rectangle {
+                        x: mod(i, grid.cols) * grid.width / grid.cols;
+                        y: floor(i / grid.cols) * 146px;
+                        height: 134px; width: grid.width / grid.cols - 10px;
+                        background: hit.has-hover ? (Theme.light ? #d9ede8 : #253742) : (Theme.light ? #ffffff : #1b232c);
+                        border-radius: 16px;
+                        animate background { duration: 130ms; }
+                        Rectangle {
+                            y: 18px; width: 64px; height: 64px; border-radius: 18px;
+                            background: app.icon.width > 0 ? transparent : #284440;
+                            if app.icon.width > 0 : Image { source: app.icon; image-fit: contain; }
+                            if app.icon.width == 0 : Text { text: app.initial; color: #8de6c8; horizontal-alignment: center; font-size: 28px; }
+                        }
+                        Text { y: 90px; height: 32px; width: parent.width - 14px; text: app.name; color: Theme.light ? #142334 : white; horizontal-alignment: center; overflow: elide; }
+                        if app.favorite : Text { x: 10px; y: 6px; text: "★"; color: #d79e2a; }
+                        hit := TouchArea {
+                            enabled: !root.busy; mouse-cursor: pointer;
+                            clicked => { if root.available && root.selected == "" { root.action(app.package); } }
+                            pointer-event(e) => {
+                                if e.button == PointerEventButton.right && e.kind == PointerEventKind.down {
+                                    root.starred = app.favorite;
+                                    root.confirm = false;
+                                    root.selected = app.package;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if root.page == 2 : ScrollView {
+                content-height: report.preferred-height;
+                report := Text {
+                    text: root.pending != "" ? "Za instalaciju\n" + root.filenames + "\n\n" + root.history : root.history == "" ? "Izaberi jedan ili više APK fajlova za instalaciju." : root.history;
+                    color: #dae6f0; wrap: word-wrap; vertical-alignment: top;
+                }
+            }
+            if root.page != 4 && root.page != 3 && root.page != 6 : HorizontalLayout {
+                spacing: 8px;
+                for caption[i] in ["Nazad","Početna","Nedavne"] : Control {
+                    label: caption; enabled: root.running && root.available;
+                    clicked => { root.action(["back","home","recent"][i]); }
+                }
+            }
+        }
+    }
+    if root.selected != "" : Rectangle {
+        background: #0008;
+        TouchArea { clicked => { root.selected = ""; } }
+        Rectangle {
+            width: 360px; height: 326px; border-radius: 16px; background: (Theme.light ? #e3ebf2 : #151c24);
+            VerticalLayout {
+                padding: 18px; spacing: 8px;
+                Text { text: root.selected; color: (Theme.light ? #142334 : #eff6ff); overflow: elide; }
+                if !root.confirm : Control { label: root.starred ? "Ukloni iz omiljenih" : "Dodaj u omiljene"; clicked => { root.preference(root.selected); root.selected = ""; } }
+                if !root.confirm : Control { label: "Pokreni"; enabled: root.available; clicked => { root.action(root.selected); root.selected = ""; } }
+                if !root.confirm : Control { label: "Zaustavi aplikaciju"; enabled: root.running && root.available; clicked => { root.action("force:" + root.selected); root.selected = ""; } }
+                if root.confirm : Text { text: "Ukloniti aplikaciju i njene podatke?"; color: (Theme.light ? #142334 : #eff6ff); wrap: word-wrap; }
+                Control { label: root.confirm ? "Potvrdi deinstalaciju" : "Deinstaliraj"; enabled: root.running && root.available;
+                    clicked => { if root.confirm { root.action("remove:" + root.selected); root.selected = ""; } else { root.confirm = true; } }
+                }
+                Control { label: "Otkaži"; clicked => { root.selected = ""; } }
+            }
+        }
+    }
+}
