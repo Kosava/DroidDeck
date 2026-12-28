@@ -2,6 +2,7 @@ mod apps;
 mod compositor;
 mod desktop;
 mod diagnostics;
+mod health;
 mod installer;
 mod instance;
 mod profiles;
@@ -194,6 +195,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     completed,
                     multi,
                     profiles_update.take(),
+                    if was_running {
+                        health::warning(&manager.home())
+                    } else {
+                        ""
+                    },
                 ))
                 .is_err()
             {
@@ -293,7 +299,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 filter(&ui, &entries.borrow(), &query.borrow());
             }
-            for (state, changed, error, completed, multi, profile_change) in events.try_iter() {
+            for (state, changed, error, completed, multi, profile_change, warning) in
+                events.try_iter()
+            {
+                if ui.get_warning() != warning {
+                    ui.set_warning(warning.into());
+                    if !warning.is_empty() {
+                        diagnostics::record(warning);
+                        let _ = ui.show();
+                        ui.window().set_minimized(false);
+                    }
+                }
                 if let Some((catalog, msg)) = profile_change {
                     ui.set_profile_busy(false);
                     ui.set_profile_result(msg.into());

@@ -93,3 +93,9 @@ Test zahteva Python 3. Pokreće 12 procesa istovremeno i još tri uzastopno, pro
 ### Istovremene Android sesije
 
 Na Waydroidu 1.6.3, `python3 tests/waydroid_instances.py` proverava dve grane instaliranog Waydroid koda uz simulirano zauzeto D-Bus ime i već aktivnu sesiju kontejnera. Test ne pokreće Android. I sa različitim direktorijumima podataka i Wayland ekranima servis odbija drugu sesiju. Opcija **Zasebni prozori** prikazuje aplikacije iz iste Android sesije.
+
+### Upozorenje o memoriji
+
+Dok DroidDeck radi i vidi aktivnu sesiju, proverava broj procesa i niti u Waydroid cgroup i nazive Android izveštaja SYSTEM_RESTART aktivnog profila. Upozorenje se prikazuje pri najmanje 6000 procesa i niti ukupno ili tri restarta za 180 sekundi. Provera zavisi od dostupnosti ovih podataka. To je upozorenje, a ne ograničenje memorije. Sačuvaj rad i ugasi Android ako se problem ponavlja.
+
+Podešavanja i katalog profila čuvaju se sa dozvolama 0600. Stare JSON datoteke dobijaju privatne dozvole pri učitavanju. Rezervne kopije su nešifrovane.

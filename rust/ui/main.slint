@@ -40,6 +40,7 @@ export component Deck inherits Window {
     in property <bool> needs-setup;
     in property <bool> busy;
     in property <string> message;
+    in property <string> warning;
     in property <string> history;
     in-out property <int> page;
     in-out property <bool> light <=> Theme.light;
@@ -106,6 +107,10 @@ export component Deck inherits Window {
                 spacing: 8px;
                 Rectangle { width: 9px; height: 9px; border-radius: 5px; background: root.running ? #5fe3b0 : #85919e; }
                 Text { text: root.page == 4 && root.setup-busy ? root.feedback : root.message; color: (Theme.light ? #385066 : #bdcad7); overflow: elide; horizontal-stretch: 1; }
+            }
+            if root.warning != "" : Rectangle {
+                height: 66px; background: #762b19; border-radius: 6px;
+                Text { x: 10px; width: parent.width - 20px; text: root.warning; wrap: word-wrap; color: white; vertical-alignment: center; }
             }
             if root.page == 4 && root.progress >= 0 : Rectangle {
                 height: 8px; background: #344756; border-radius: 4px;
@@ -198,7 +203,7 @@ export component Deck inherits Window {
                         Note { text: "Kopija sadrži privatne Android podatke izabranog profila. Ugasi Android i izaberi odredište za nešifrovanu .tar arhivu."; }
                         Control { label: "Sačuvaj rezervnu kopiju"; enabled: !root.busy && !root.running;
                             clicked => { root.action("profile:backup"); } }
-                        Note { text: "Ako nemaš dozvolu za čitanje svih fajlova, pkexec može pokrenuti tar sa administratorskim pravima."; }
+                        Note { text: "Kopija može sadržati privatne podatke aplikacija. Arhiva nije šifrovana. Izaberi zaštićeno odredište."; }
                         Control { label: "Kopiraj kao administrator…"; enabled: !root.busy && !root.running;
                             clicked => { root.action("profile:backup:admin"); } }
                     }

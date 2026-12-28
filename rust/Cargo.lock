@@ -868,6 +868,7 @@ name = "droiddeck"
 version = "2.0.0-alpha.7"
 dependencies = [
  "ksni",
+ "libc",
  "rfd",
  "serde",
  "serde_json",

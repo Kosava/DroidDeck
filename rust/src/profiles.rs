@@ -41,11 +41,12 @@ impl Profiles {
         Self::open(base)
     }
     fn open(base: PathBuf) -> io::Result<Self> {
-        let catalog: Catalog = match fs::read(base.join("droiddeck/profiles.json")) {
-            Ok(bytes) => serde_json::from_slice(&bytes)?,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Catalog::default(),
-            Err(e) => return Err(e),
-        };
+        let catalog: Catalog =
+            match crate::settings::read_private(&base.join("droiddeck/profiles.json")) {
+                Ok(bytes) => serde_json::from_slice(&bytes)?,
+                Err(e) if e.kind() == io::ErrorKind::NotFound => Catalog::default(),
+                Err(e) => return Err(e),
+            };
         if catalog.active >= catalog.names.len() {
             return Err(io::Error::other("Nepoznat aktivni profil."));
         }
@@ -63,10 +64,7 @@ impl Profiles {
     }
     fn commit(&mut self, catalog: Catalog) -> io::Result<()> {
         let dir = self.base.join("droiddeck");
-        private_dir(&dir)?;
-        let tmp = dir.join(format!("profiles-{}.tmp", std::process::id()));
-        fs::write(&tmp, serde_json::to_vec_pretty(&catalog)?)?;
-        fs::rename(tmp, dir.join("profiles.json"))?;
+        crate::settings::save_private(&dir.join("profiles.json"), &catalog)?;
         self.catalog = catalog;
         Ok(())
     }
@@ -338,6 +336,14 @@ mod tests {
         manager.catalog.active = 1;
         let before = manager.home();
         manager.action("rename:Drugi").unwrap();
+        assert_eq!(
+            fs::metadata(dir.join("droiddeck/profiles.json"))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777,
+            0o600
+        );
         let saved = Profiles::open(dir.clone()).unwrap();
         assert_eq!(saved.home(), before);
         assert_eq!(saved.catalog.names[1], "Drugi");
